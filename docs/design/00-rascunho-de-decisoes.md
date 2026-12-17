@@ -7,14 +7,14 @@
 
 ## 0. Veredito de partida
 
-O recorte que satisfaz simultaneamente a tese e as duas bibliotecas **não é "mais um framework web"**. É um **núcleo de composição AIOA**: ele não interpreta HTML, não gera CSS, não possui sessão, não escolhe ORM, não cria rota mágica. Ele declara módulos e operações como dados, resolve o contexto da requisição antes da primeira pintura, compõe `Page`/`Markup` com `StyleSheet`/`Composition` e prova o resultado com um único comando. O consumidor escreve casos de uso reais, o catálogo `Msg`, a `View` e a folha tipada.
+O recorte que satisfaz a tese e as duas bibliotecas **não é "mais um framework web"**. É um núcleo de composição AIOA: `Operation`, `RequestContext`, `Artifact`, `Verify` e um envelope de erro. Isso é o que 80% dos consumidores usam; o resto do inventário é detalhe para quem precisa. Ele não interpreta HTML, não gera CSS, não possui sessão, não escolhe ORM, não cria rota mágica e não possui protocolo agêntico.
 
 Por que esse recorte é o mais barato e o menos invasivo:
 
 - a tese define ótimo como **custo de contexto por decisão correta**, não tamanho de prompt, e exige que a pergunta de exclusão altere contrato e gerador (`../AIOA-thesis/tese/00-resumo-executivo.md:12-38`);
 - `html-auy` é bytes determinísticos, sem I/O, sem VDOM, sem hidratação, não é framework HTTP (`../html-auy/README.md:96-107`, `../html-auy/MODULE.md:55`);
 - `css-auy` é folha canônica, não abre navegador, não calcula layout, e sua integração com HTML é unidirecional (`../css-auy/README.md:20-24,44-60`);
-- logo, qualquer camada `auy` que reimplemente resposta HTTP, sintaxe de HTML ou emissão de CSS cria uma **segunda verdade** e regredes os invariantes que os dois crates já garantem.
+Logo, qualquer camada `auy` que reimplemente resposta HTTP, sintaxe de HTML ou emissão de CSS cria uma **segunda verdade**. Engines alternativos, protobuf, MCP/WebMCP, CDN multi-provedor, SEO profundo e pipelines de MIME ficam no consumidor, atrás de ADR medida; o framework guarda só o caminho único.
 
 ```mermaid
 flowchart LR
@@ -232,6 +232,49 @@ O que a tese já decidiu e nenhuma referência pode reabrir sem ADR: monólito m
 | J9 | E áudio, PDF, CSV, tabelas e docs? | converter por request · pipeline de build com adaptadores tipados | derivados imutáveis por adaptador de MIME, com hash, legenda/transcrição obrigatória e compressão no build; sem transcode em runtime | `aberto`: quais adaptadores entram na primeira versão |
 | J10 | Como provar performance extrema? | selo interno · campo e laboratório | LCP ≤ 2,5 s, INP ≤ 200 ms, CLS ≤ 0,1 no p75 segmentado; lab usa TBT como proxy de INP; RUM de campo obrigatório | `recomendado` (`https://web.dev/articles/vitals`); o framework não promete resultado de campo |
 
+## K. CDN, assets imutáveis e instâncias regionais
+
+Detalhe executável, contrato de prova e perguntas em aberto em [`03-cdn-e-edge.md`](03-cdn-e-edge.md). "Edge" aqui significa instâncias do mesmo binário em servidores regionais próximos ao usuário, não a sequência `edge.in`/`edge.out` da tese.
+
+| ID | Pergunta | Recomendação | Status / gatilho |
+|---|---|---|---|
+| K1 | Como uma instância regional participa do sistema? | mesmo binário e manifesto por região; escrita com região dona derivada de `owner`/jurisdição, leitura por contrato publicado; idempotência reusa `event_id = trace.signature` | `proposta`; ADR de registro único por agregado |
+| K2 | Como o binário permanece pequeno na borda? | `auy-core` sem HTTP e compatível com `no_std`, `auy-http` atrás de feature, CLI/gates fora da imagem de produção | `proposta`; medir dependências, bytes e cold start no alvo |
+| K3 | Quem paga uma requisição carregada? | teto de corpo, prazo, chamadas de porta e bytes de resposta no contrato, fiscalizado no adaptador | `proposta`; extensão medida de C11/I5, erro `6` |
+| K4 | Como o ETag nasce e quando muda? | `sha256` dos bytes canônicos, por variante pré-comprimida; proibido minificar depois do render | `derivado` de C5/J1; gate `response.canonical` após teste de remoção |
+| K5 | Como o cache compartilhado decide o que guardar? | `public.cache: shared\|private\|none` no manifesto; padrão `private` na leitura e `none` no comando; `CacheKey`/`Vary` derivadas, nunca escritas pelo consumidor | `proposta`; `shared` exige ADR que prova ausência de sessão e PII ([`decisions/K-public-cache.md`](../decisions/K-public-cache.md)) |
+| K6 | Como uma revalidação chega ao CDN? | `If-None-Match` e `HEAD` resolvidos no adaptador **antes** do caso de uso; `304` sem banco e sem render | `proposta`; fixture conta chamadas de porta |
+| K7 | Quais cabeçalhos por classe de artefato? | assets com hash imutáveis; documento `private, no-cache` + ETag + `Vary`; `/sw.js` e manifesto `no-cache` + ETag | `recomendado`; tabela em `03` |
+| K8 | Como o CDN é configurado sem trabalho manual? | `auy gen` emite manifesto de assets (com `integrity` e `crossorigin`) e regras de cache; o adaptador traduz, o consumidor não escreve regex ou TTL | `proposta`; prova com gerador pendente; gate `cdn.rules` sujeito a teste de remoção |
+| K9 | Como provar que a borda ficou rápida? | `auy measure` com alvo, binário, dependências, cold start, p50/p95 e runner declarado; RUM escalar sem PII | `proposta`; substitui números de referência não reproduzidos |
+| K10 | O que fica fora por enquanto? | U1/U2 bloqueiam PWA; sem fila offline, interface otimista ou consistência distribuída; sem publicar benchmarks de terceiros | `bloqueado`/`derivado` (`../AIOA-thesis/tese/25-limites-e-verificacao-humana.md:45`) |
+| K11 | Como o SRI vira contrato e não detalhe de UI? | digest `sha384` calculado no gerador sobre bytes canônicos; `html-auy` exige `Integrity` + `CrossOrigin` em asset externo; `css-auy` só garante os bytes | `aceita` ([`decisions/K11-sri-external.md`](../decisions/K11-sri-external.md)); gate `sri.external` após teste de remoção; prova com gerador pendente |
+
+## L. Desempenho, orçamento e defesa
+
+Detalhe executável e divisão de responsabilidade em [`05-desempenho-e-resiliencia.md`](05-desempenho-e-resiliencia.md). "Defesa" aqui é falha barata e verificável; não é promessa de resistência a ataque real.
+
+| ID | Pergunta | Recomendação | Status / gatilho |
+|---|---|---|---|
+| L1 | Como uma requisição cara deixa de consumir a instância? | orçamento declarado por operação (corpo, prazo, chamadas de porta, bytes de resposta) fiscalizado no adaptador, com erro `6` e `retryable` explícito; fila limitada e backpressure no adaptador | `proposta`; gate `budget.enforced` só após teste de remoção e medição |
+| L2 | Como o CDN deixa de ser envenenado ou fragmentado? | `CacheKey` e `Vary` derivadas de conjunto fechado; `shared` opt-in com ADR que prova ausência de sessão/PII; `304`/`HEAD` antes do caso de uso | `proposta`; `shared` exige ADR; gate `cache.key` sujeito a teste de remoção |
+| L3 | Onde a rejeição acontece em query, URL, formulário, header e requisição de saída? | registry fechado, `TypedPath`/newtypes, `Input` validado no adaptador, CSRF no tipo, headers/cookies canônicos, nenhum `shell`/URL livre/credencial escolhida pelo chamador | `proposta`; `route.contract` e `form.csrf` em `00:198` têm prioridade |
+| L4 | Como evitar infecção do pipeline e dos derivados? | `Cargo.lock` e hashes fixados, `gen.only_path`, marcador `@generated`, `auy gen --check` byte a byte, `cargo deny/audit/machete`, ADR para dependência nova | `proposta`; gate `supply.pinned` pilota no CI, nunca no runtime |
+| L5 | Como telemetria e IA não vazam nem envenenam o conjunto? | allowlist fail-closed antes de qualquer layer, `#[instrument(skip_all)]`, HMAC para pseudônimo, OTLP via Collector com `redactionprocessor`; tenant antes da busca, prompt/descritor por hash, saída de modelo como dado | `proposta`; gates `telemetry.fail_closed` e `vector.tenant` só com incidente ou medição observável |
+| L6 | protobuf entra no núcleo do framework? | `.proto` gerado a partir do contrato por `auy gen`; adaptador `wire-proto` opcional em `auy-http`, JSON continua como padrão, OTLP via Collector já usa protobuf sem virar contrato | `proposta`; só com gatilho medido e ADR de schema derivado |
+## M. Integração agêntica: WebMCP e MCP
+
+Divisão e ameaças em [`06-webmcp-e-mcp.md`](06-webmcp-e-mcp.md). As duas superfícies derivam da mesma tabela `operations`: WebMCP é nativa da página e mantém o humano no loop; MCP de backend é serviço, não substitui a UI.
+
+| ID | Pergunta | Recomendação | Status / gatilho |
+|---|---|---|---|
+| M1 | Agente precisa atuar na página sem adivinhar o DOM? | `auy gen` emite `toolname`/`tooldescription`/`toolparamdescription` a partir do contrato em `html-auy`; `registerTool` imperativo só quando não há formulário | `proposta`; WebMCP é experimental; gate `webmcp.attrs.sealed` depende de teste de remoção |
+| M2 | Como expor operação a plataforma de IA sem abrir ferramenta livre? | adaptador opcional `mcp-auy` sobre `rmcp`, `tools/list` derivado de `operations`, Streamable HTTP stateless e OAuth com `aud`/`resource` fixados | `proposta`; ADR de licença/versão e gate `mcp.tools.closed` pendentes |
+| M3 | Como impedir envenenamento de descrição, saída e sobre-parametrização? | descrição por hash do contrato e orçamentos do gerador, `untrustedContentHint` para UGC, schema só com parâmetros declarados, nenhum campo `security.*` | `proposta`; gates `webmcp.budget.enforced` e `webmcp.output.untrusted` sem medição |
+| M4 | Quem autoriza efeito consequente? | mesmo caso de uso para UI e ferramenta; `dry-run` + confirmação no destino; `exposedTo`/`fromOrigins` do manifesto, só origens seguras | `proposta`; dono da política e consentimento em ADR |
+| M5 | Como provar que o agente entende a ferramenta? | testes determinísticos do gerador e da UI + evals versionadas com modelo/semente fixados e `expectedCall` | `proposta`; `agent.eval.baseline` nunca é gate único |
+
+
 ## 5. Núcleo mínimo verificado
 
 O modelo mais simples que cobre todas as decisões acima é **uma operação, um contexto, um documento, uma folha, um verify**:
@@ -242,7 +285,7 @@ O modelo mais simples que cobre todas as decisões acima é **uma operação, um
 - **uma folha** composta por `Composition`, com `a11y` por último e auditoria de montagem no CI;
 - **um verify** que prova os quatro anteriores e termina com o próximo comando.
 
-Teste de suficiência — 20 perguntas que o modelo responde sem coluna, campo ou crate novo no `auy`; lacunas nos crates de origem ficam em `docs/design/02-limitacoes-upstream.md`:
+Teste de suficiência — 15 perguntas que o modelo responde sem coluna, campo ou crate novo no `auy`; lacunas nos crates de origem ficam em `docs/design/02-limitacoes-upstream.md`:
 
 1. Onde está a entrada pública de uma operação? → `MODULE.md` + contrato.
 2. Qual comando prova a edição? → `auy verify module=X`.

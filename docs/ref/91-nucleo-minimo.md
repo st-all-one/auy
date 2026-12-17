@@ -68,6 +68,8 @@ Rejeitados explicitamente:
 
 Nenhuma pergunta exige coluna ou crate novo no `auy`; lacunas nos crates de origem são tratadas em `docs/design/02-limitacoes-upstream.md`.
 
+As perguntas de CDN e instâncias regionais não alteram este recorte: são respondidas em [`03-cdn-e-edge.md`](../design/03-cdn-e-edge.md) com o mesmo modelo (`Operation`, `RequestContext`, `Artifact`, `Verify`). A única extensão proposta é `public.cache` no manifesto do módulo, com ADR [`decisions/K-public-cache.md`](../decisions/K-public-cache.md) ligada ao diff; ela não cria tabela, crate ou projeção nova.
+
 ## 5. Orçamento da spec
 
 Cinco artefatos com dono, não documentos infinitos:

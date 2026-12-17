@@ -162,6 +162,8 @@ auy measure                        # execução real, runner declarado
 
 A tese mede forma; o pacote final é a forma observável. Nenhum projeto é entregue se um destes itens faltar. Cada item tem comando, golden ou gate. Quando a capacidade não existe no vocabulário tipado dos crates, o bloqueio está em `docs/design/02-limitacoes-upstream.md` e é resolvido no crate de origem — nunca contornado aqui.
 
+> A frente de CDN/edge — chave de cache, revalidação `304`, manifesto de assets imutáveis e regras geradas para o CDN — é detalhada em [`03-cdn-e-edge.md`](03-cdn-e-edge.md). Este documento continua definindo o que o desenvolvedor escreve; o outro define o que a infraestrutura resolve.
+
 ### 8A.1 Minificada por construção
 
 O `html-auy` não tem opção de whitespace: a fonte é ignorada e a ordem de atributos, classes e assets é determinística (`../html-auy/docs/design/09-desempenho-e-cache.md:37-40`, `../html-auy/docs/design/13-decisoes.md:156`). O `css-auy` emite uma folha canônica sem comentários (`../css-auy/docs/design/04-determinismo.md:18,38`). O critério é `auy gen --check`: bytes idênticos e ETag estável. Rodar minifier depois do render é proibido — muda o ETag e desloca a verdade para fora do gerador.
